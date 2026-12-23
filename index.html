@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#F1E9D8">
+<title>Zaino</title>
+<style>
+  :root {
+    --bg: #F1E9D8;
+    --panel: #E6DCC7;
+    --text: #574E43;
+    --blue: #4F6D8A;
+    --sage: #5A755A;
+    --clay: #9C5E48;
+    --plum: #7A5570;
+    --font: ui-rounded, "SF Pro Rounded", "Nunito", "Arial Rounded MT Bold", system-ui, sans-serif;
+  }
+  :root.dim {
+    --bg: #2E2925;
+    --panel: #3D3732;
+    --text: #CFC4B4;
+    --blue: #A3B9CE;
+    --sage: #AEC2A4;
+    --clay: #D6A88E;
+    --plum: #C6A7BD;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden; position: fixed; inset: 0;
+    background: var(--bg); color: var(--text); font-family: var(--font);
+    touch-action: none; overscroll-behavior: none;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  }
+  html, body, #home, .mode, #panel { transition: background-color .8s ease, color .8s ease; }
+  button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
+  button:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+  #leave {
+    position: absolute; width: 56px; height: 56px; opacity: .45;
+    top: calc(12px + env(safe-area-inset-top)); left: calc(12px + env(safe-area-inset-left));
+  }
+  #leave svg { width: 100%; height: 100%; display: block; pointer-events: none; }
+  #leave .ring { stroke-dasharray: 100; stroke-dashoffset: 100; transition: stroke-dashoffset .3s ease; }
+  #leave.holding .ring { stroke-dashoffset: 0; transition: stroke-dashoffset 1.5s linear; }
+
+  #home {
+    position: absolute; inset: 0; background: var(--bg);
+    /* The bottom strip is kept free for the settings button. */
+    padding: calc(24px + env(safe-area-inset-top)) calc(24px + env(safe-area-inset-right)) calc(76px + env(safe-area-inset-bottom)) calc(24px + env(safe-area-inset-left));
+    transition: opacity .5s ease, visibility .5s, background-color .8s ease;
+  }
+  #home.hidden, #settings.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+  #modes { display: grid; grid-template: 1fr 1fr / 1fr 1fr; gap: 24px; height: 100%; }
+  .mode {
+    min-width: 0; min-height: 0; border-radius: 6vmin; background: var(--panel);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5vmin;
+  }
+  .face { height: 23vmin; display: flex; align-items: center; justify-content: center; font-size: 22vmin; font-weight: 700; line-height: 1; }
+  .label { font-size: max(16px, 3.4vmin); font-weight: 600; }
+  .dots { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6vmin; }
+  .dots i { width: 9.5vmin; height: 9.5vmin; border-radius: 50%; }
+
+  #gear {
+    position: absolute; width: 52px; height: 52px; opacity: .6;
+    bottom: calc(14px + env(safe-area-inset-bottom)); right: calc(14px + env(safe-area-inset-right));
+    display: grid; place-items: center;
+  }
+  #gear svg { width: 30px; height: 30px; }
+
+  #settings {
+    position: absolute; inset: 0; background: var(--bg); padding: 16px;
+    display: flex; transition: opacity .4s ease, visibility .4s, background-color .8s ease;
+    overflow-y: auto; touch-action: pan-y;
+  }
+  #panel { margin: auto; width: 100%; max-width: 460px; background: var(--panel); border-radius: 28px; padding: 24px; font-size: 18px; touch-action: pan-y; }
+  #panel h2 { margin: 0 0 12px; font-size: 22px; }
+  .row { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 56px; text-align: left; }
+  .speeds { display: flex; gap: 6px; background: var(--bg); border-radius: 16px; padding: 5px; margin-bottom: 8px; }
+  .speeds button { flex: 1; min-height: 46px; border-radius: 12px; }
+  .speeds button[aria-checked="true"] { background: var(--blue); color: var(--bg); font-weight: 700; }
+  .switch { width: 58px; height: 34px; border-radius: 17px; background: var(--bg); padding: 4px; transition: background-color .3s ease; flex: none; }
+  .switch::before { content: ""; display: block; width: 26px; height: 26px; border-radius: 50%; background: var(--text); opacity: .55; transition: transform .3s ease, background-color .3s ease; }
+  [aria-checked="true"] > .switch { background: var(--sage); }
+  [aria-checked="true"] > .switch::before { transform: translateX(24px); background: var(--bg); opacity: 1; }
+  .volume { gap: 14px; }
+  .volume > span { flex: 1; }
+  .volume input {
+    -webkit-appearance: none; appearance: none; width: 46%; height: 44px; margin: 0; background: none; cursor: pointer; touch-action: none;
+  }
+  .volume input::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: var(--bg); }
+  .volume input::-moz-range-track { height: 10px; border-radius: 5px; background: var(--bg); }
+  .volume input::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px; margin-top: -10px; border-radius: 50%; background: var(--sage); }
+  .volume input::-moz-range-thumb { width: 30px; height: 30px; border: 0; border-radius: 50%; background: var(--sage); }
+  .volume input:focus-visible { outline: 3px solid var(--blue); border-radius: 12px; }
+  .volume.muted input { opacity: .45; }
+  .mute { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 14px; background: var(--bg); flex: none; }
+  .mute svg { width: 26px; height: 26px; }
+  .mute .off, .muted .mute .on { display: none; }
+  .muted .mute .off { display: block; }
+  .hint { margin: 10px 0 16px; font-size: 16px; line-height: 1.45; }
+  #done { width: 100%; min-height: 54px; border-radius: 16px; background: var(--blue); color: var(--bg); font-weight: 700; }
+
+</style>
+</head>
+<body>
+
+<main id="game">
+  <canvas id="canvas" aria-label="Tap the drifting item"></canvas>
+  <button id="leave" aria-label="Hold to go home">
+    <svg viewBox="0 0 56 56" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <circle class="ring" cx="28" cy="28" r="25" pathLength="100" transform="rotate(-90 28 28)"/>
+      <path d="M17 28 28 18l11 10M20.500 26v12h15V26"/>
+    </svg>
+  </button>
+</main>
+
+<section id="home" aria-label="Choose a game">
+  <div id="modes">
+    <button class="mode" data-mode="letters"><span class="face" style="color:var(--blue)">A</span><span class="label">Letters</span></button>
+    <button class="mode" data-mode="numbers"><span class="face" style="color:var(--clay)">1</span><span class="label">Numbers</span></button>
+    <button class="mode" data-mode="colors"><span class="face"><span class="dots"><i style="background:#BC514B"></i><i style="background:#4A78AE"></i><i style="background:#E0BC4C"></i><i style="background:#5C955A"></i></span></span><span class="label">Colors</span></button>
+    <button class="mode" data-mode="mix"><span class="face"><span style="color:var(--sage)">B</span><span style="color:var(--plum)">2</span></span><span class="label">Mix</span></button>
+  </div>
+  <button id="gear" aria-label="Settings">
+    <svg viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round">
+      <path d="M4 9h12M24 9h2M4 21h2M14 21h12"/><circle cx="20" cy="9" r="3.500"/><circle cx="10" cy="21" r="3.500"/>
+    </svg>
+  </button>
+</section>
+
+<section id="settings" class="hidden" role="dialog" aria-label="Settings">
+  <div id="panel">
+    <h2>Settings</h2>
+    <div class="row" id="speedLabel">Speed</div>
+    <div class="speeds" role="radiogroup" aria-labelledby="speedLabel">
+      <button role="radio" data-speed="still">Still</button>
+      <button role="radio" data-speed="verySlow">Very slow</button>
+      <button role="radio" data-speed="slow">Slow</button>
+    </div>
+    <div class="row volume" data-volume="music">
+      <span>Music</span>
+      <button class="mute" aria-label="Mute music"><svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v6h4l5 4V6L8 10z"/><path class="on" d="M17 10a4 4 0 0 1 0 6M20 7a8 8 0 0 1 0 12"/><path class="off" d="M17 10.500l5 5M22 10.500l-5 5"/></svg></button>
+      <input type="range" min="0" max="100" step="5" aria-label="Music volume">
+    </div>
+    <div class="row volume" data-volume="sfx">
+      <span>Pop sound</span>
+      <button class="mute" aria-label="Mute pop sound"><svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v6h4l5 4V6L8 10z"/><path class="on" d="M17 10a4 4 0 0 1 0 6M20 7a8 8 0 0 1 0 12"/><path class="off" d="M17 10.500l5 5M22 10.500l-5 5"/></svg></button>
+      <input type="range" min="0" max="100" step="5" aria-label="Pop sound volume">
+    </div>
+    <button class="row" role="switch" data-toggle="voice">Voice says the name<span class="switch"></span></button>
+    <button class="row" role="switch" data-toggle="dim">Dim background<span class="switch"></span></button>
+    <p class="hint">To leave a game, hold the house button until its circle fills.</p>
+    <button id="done">Done</button>
+  </div>
+</section>
+
+<script>
+'use strict';
+
+const $ = (selector) => document.querySelector(selector);
+
+// ---------- Settings ----------
+const SAVE_KEY = 'zaino-settings';
+const settings = { speed: 'verySlow', music: 40, musicOn: true, sfx: 70, sfxOn: true, voice: false, dim: false };
+try { Object.assign(settings, JSON.parse(localStorage.getItem(SAVE_KEY)) || {}); } catch (e) {}
+
+function applySettings() {
+  document.documentElement.classList.toggle('dim', settings.dim);
+  $('meta[name="theme-color"]').content = settings.dim ? '#2E2925' : '#F1E9D8';
+  document.querySelectorAll('[data-speed]').forEach((b) => b.setAttribute('aria-checked', b.dataset.speed === settings.speed));
+  document.querySelectorAll('[data-toggle]').forEach((b) => b.setAttribute('aria-checked', settings[b.dataset.toggle]));
+  document.querySelectorAll('[data-volume]').forEach((row) => {
+    const name = row.dataset.volume;
+    const muted = !volumeOf(name);
+    row.classList.toggle('muted', muted);
+    row.querySelector('.mute').setAttribute('aria-pressed', muted);
+    row.querySelector('input').value = settings[name];
+  });
+}
+// 0 to 1, with mute taken into account.
+function volumeOf(name) {
+  return settings[name + 'On'] ? settings[name] / 100 : 0;
+}
+function changeSetting(key, value) {
+  settings[key] = value;
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(settings)); } catch (e) {}
+  applySettings();
+}
+
+// ---------- Items ----------
+const TONES = {
+  light: ['#4F6D8A', '#5A755A', '#9C5E48', '#7A5570'],
+  dim: ['#A3B9CE', '#AEC2A4', '#D6A88E', '#C6A7BD'],
+};
+const COLORS = {
+  red: '#BC514B', blue: '#4A78AE', yellow: '#E0BC4C', green: '#5C955A', orange: '#D98740',
+  purple: '#80609F', pink: '#DF9DB0', brown: '#7A5740', black: '#35322F', white: '#FBF8F1',
+};
+// These sit too close to the background, so they get a soft outline.
+const OUTLINED = { light: ['white', 'yellow', 'pink'], dim: ['black', 'brown'] };
+const OUTLINE_COLOR = { light: '#A3947B', dim: '#9A8F82' };
+const NUMBER_WORDS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+
+const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((c) => ({ kind: 'text', text: c, say: c.toLowerCase() }));
+const numbers = NUMBER_WORDS.map((word, i) => ({ kind: 'text', text: String(i + 1), say: word }));
+const colors = Object.keys(COLORS).map((name) => ({ kind: 'color', text: name, say: name }));
+const MODES = { letters, numbers, colors, mix: [...letters, ...numbers] };
+
+let mode = 'letters';
+let deck = [];
+let lastDrawn = null;
+
+// Deals every item once before any repeats, and never the same one twice in a row.
+function nextFromDeck() {
+  if (!deck.length) {
+    deck = [...MODES[mode]];
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [deck[i], deck[j]] = [deck[j], deck[i]];
+    }
+    if (deck[deck.length - 1] === lastDrawn) deck.unshift(deck.pop());
+  }
+  lastDrawn = deck.pop();
+  return lastDrawn;
+}
+
+// ---------- Canvas ----------
+const canvas = $('#canvas');
+const ctx = canvas.getContext('2d');
+const FONT = '600 100px ui-rounded, "SF Pro Rounded", "Nunito", "Arial Rounded MT Bold", system-ui, sans-serif';
+let W = 0, H = 0, dpr = 1;
+
+const itemSize = () => Math.min(W, H) * 0.25;
+
+// Draws the item once to its own small canvas, so fading it is even and cheap.
+function makeSprite(it) {
+  const size = itemSize();
+  const theme = settings.dim ? 'dim' : 'light';
+  const sprite = document.createElement('canvas');
+  const g = sprite.getContext('2d');
+
+  if (it.def.kind === 'color') {
+    it.hw = it.hh = size / 2;
+    sprite.width = sprite.height = Math.ceil((size + 4) * dpr);
+    g.scale(dpr, dpr);
+    g.translate(size / 2 + 2, size / 2 + 2);
+    const outlined = OUTLINED[theme].includes(it.def.text);
+    const line = size * 0.03;
+    g.beginPath();
+    g.arc(0, 0, outlined ? (size - line) / 2 : size / 2, 0, Math.PI * 2);
+    // Full white would glare on the dim background.
+    g.fillStyle = settings.dim && it.def.text === 'white' ? '#DDD5C7' : COLORS[it.def.text];
+    g.fill();
+    if (outlined) { g.lineWidth = line; g.strokeStyle = OUTLINE_COLOR[theme]; g.stroke(); }
+  } else {
+    // A round-joined stroke in the same color rounds the corners on any font.
+    const stroke = size * 0.07;
+    let draw, w, h = size;
+    if (it.def.text === 'I') {
+      // Drawn by hand with top and bottom bars, so it does not look like a plain stick.
+      w = size * 0.6;
+      const bar = size * 0.17, x = (w - bar) / 2, y = (h - bar) / 2;
+      draw = () => {
+        g.lineWidth = bar;
+        g.beginPath();
+        g.moveTo(-x, -y); g.lineTo(x, -y);
+        g.moveTo(0, -y); g.lineTo(0, y);
+        g.moveTo(-x, y); g.lineTo(x, y);
+        g.stroke();
+      };
+    } else {
+      ctx.font = FONT;
+      const m = ctx.measureText(it.def.text);
+      const mw = m.actualBoundingBoxLeft + m.actualBoundingBoxRight;
+      const mh = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
+      const scale = Math.min((size - stroke) / mh, (size * 1.35 - stroke) / mw);
+      w = mw * scale + stroke;
+      h = mh * scale + stroke;
+      draw = () => {
+        g.scale(scale, scale);
+        g.font = FONT;
+        g.lineWidth = stroke / scale;
+        const x = (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2;
+        const y = (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
+        g.fillText(it.def.text, x, y);
+        g.strokeText(it.def.text, x, y);
+      };
+    }
+    it.hw = w / 2;
+    it.hh = h / 2;
+    sprite.width = Math.ceil((w + 4) * dpr);
+    sprite.height = Math.ceil((h + 4) * dpr);
+    g.scale(dpr, dpr);
+    g.translate(w / 2 + 2, h / 2 + 2);
+    g.lineJoin = g.lineCap = 'round';
+    g.fillStyle = g.strokeStyle = TONES[theme][it.tone];
+    draw();
+  }
+  it.sprite = sprite;
+}
+
+function resize() {
+  const oldW = W, oldH = H;
+  W = canvas.clientWidth;
+  H = canvas.clientHeight;
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(W * dpr);
+  canvas.height = Math.round(H * dpr);
+  if (item) {
+    makeSprite(item);
+    item.x = clamp(item.x / oldW * W, item.hw, W - item.hw);
+    item.y = clamp(item.y / oldH * H, item.hh, H - item.hh);
+  }
+  render();
+}
+
+// ---------- Game loop ----------
+const FADE_IN = 0.8, FADE_OUT = 0.25, PUFF_TIME = 0.9, PAUSE = 1.0;
+const SPEEDS = { still: 0, verySlow: 1 / 15, slow: 1 / 9 }; // screen lengths per second
+const BOUNCE_SOFTNESS = 8;   // lower = sinks deeper into the edge
+const BOUNCE_KICK = 1.6;     // how much faster it leaves the edge than it arrived
+const SETTLE_TIME = 0.7;     // seconds to ease back to normal speed
+const WOBBLE_SPRING = 158, WOBBLE_DAMPING = 6;
+
+let item = null;
+let puff = null; // the soft pop effect
+let pause = 0;
+let running = false;
+let frameId = 0;
+let lastTime = 0;
+let lastSpot = null;
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const ease = (t) => t * t * (3 - 2 * t);
+
+function spawn() {
+  const it = { def: nextFromDeck(), tone: Math.floor(Math.random() * 4), phase: 'in', t: 0, alpha: 0, scale: 1 };
+  makeSprite(it);
+  // Try a few spots and keep the one farthest from the last item.
+  let best = -1;
+  for (let i = 0; i < 4; i++) {
+    const x = it.hw + Math.random() * (W - 2 * it.hw);
+    const y = it.hh + Math.random() * (H - 2 * it.hh);
+    const d = lastSpot ? Math.hypot(x - lastSpot.x, y - lastSpot.y) : 0;
+    if (d > best) { best = d; it.x = x; it.y = y; }
+  }
+  // Always a diagonal, so it never slides flat along one line.
+  const angle = (20 + Math.random() * 50) * Math.PI / 180;
+  it.dx = Math.cos(angle) * (Math.random() < 0.5 ? -1 : 1);
+  it.dy = Math.sin(angle) * (Math.random() < 0.5 ? -1 : 1);
+  it.vx = it.dx; // current direction, eased toward dx/dy
+  it.vy = it.dy;
+  it.qx = it.qy = it.qvx = it.qvy = 0; // squash per axis, and how fast it changes
+  item = it;
+}
+
+// One axis of a rubber-ball bounce: sink into the edge, spring back out, then wobble.
+function moveAxis(it, dt, speed, p, d, v, q, qv, half, limit) {
+  const low = half - it[p], high = it[p] - (limit - half);
+  const depth = Math.max(low, high);
+  if (depth > 0) {
+    const away = low > high ? 1 : -1;
+    it[d] = Math.abs(it[d]) * away;
+    const push = BOUNCE_SOFTNESS * (it[v] * away > 0 ? BOUNCE_KICK : 1);
+    it[v] += away * push * push * depth * dt / speed;
+    it[q] = depth / half;
+    it[qv] = -it[v] * away * speed / half;
+  } else {
+    it[v] += (it[d] - it[v]) * (1 - Math.exp(-dt / SETTLE_TIME));
+    it[qv] -= (WOBBLE_SPRING * it[q] + WOBBLE_DAMPING * it[qv]) * dt;
+    it[q] += it[qv] * dt;
+  }
+  it[p] = clamp(it[p] + it[v] * speed * dt, half * 0.7, limit - half * 0.7);
+}
+
+// A few soft dots drift out and fade, with one faint ring. No flash.
+function makePuff(it) {
+  const theme = settings.dim ? 'dim' : 'light';
+  const isColor = it.def.kind === 'color';
+  const color = isColor ? COLORS[it.def.text] : TONES[theme][it.tone];
+  const outlined = isColor && OUTLINED[theme].includes(it.def.text);
+  const turn = Math.random() * Math.PI;
+  const dots = Array.from({ length: 8 }, (_, i) => ({
+    angle: turn + (i + (Math.random() - 0.5) * 0.4) * Math.PI / 4,
+    reach: 0.85 + Math.random() * 0.25,
+    radius: 0.05 + Math.random() * 0.025,
+  }));
+  puff = { x: it.x, y: it.y, t: 0, size: itemSize(), color, line: outlined ? OUTLINE_COLOR[theme] : color, outlined, dots };
+}
+
+function drawPuff() {
+  const k = Math.min(1, puff.t / PUFF_TIME);
+  const out = 1 - (1 - k) ** 3;
+  const fade = ease(Math.min(1, puff.t / 0.12)) * (1 - ease(k));
+  const s = puff.size;
+  ctx.setTransform(dpr, 0, 0, dpr, puff.x * dpr, puff.y * dpr);
+  ctx.strokeStyle = puff.line;
+  ctx.fillStyle = puff.color;
+  ctx.globalAlpha = fade * 0.3;
+  ctx.lineWidth = s * 0.025;
+  ctx.beginPath();
+  ctx.arc(0, 0, s * (0.45 + 0.3 * out), 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.globalAlpha = fade * 0.75;
+  ctx.lineWidth = s * 0.01;
+  for (const dot of puff.dots) {
+    const r = s * (0.4 + (dot.reach - 0.4) * out);
+    ctx.beginPath();
+    ctx.arc(Math.cos(dot.angle) * r, Math.sin(dot.angle) * r, s * dot.radius * (1 - 0.4 * k), 0, Math.PI * 2);
+    ctx.fill();
+    if (puff.outlined) ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+}
+
+function update(dt) {
+  if (puff && (puff.t += dt) >= PUFF_TIME) puff = null;  if (!item) {
+    pause -= dt;
+    if (pause <= 0) spawn();
+    return;
+  }
+  item.t += dt;
+  if (item.phase === 'in') {
+    item.alpha = ease(Math.min(1, item.t / FADE_IN));
+    if (item.t >= FADE_IN) item.phase = 'live';
+  } else if (item.phase === 'out') {
+    const k = ease(Math.min(1, item.t / FADE_OUT));
+    item.alpha = item.fadeFrom * (1 - k);
+    item.scale = 1 + 0.12 * k;
+    if (item.t >= FADE_OUT) {
+      lastSpot = { x: item.x, y: item.y };
+      item = null;
+      pause = PAUSE;
+      return;
+    }
+  }
+
+  const speed = SPEEDS[settings.speed] * Math.max(W, H);
+  if (!speed) return;
+  moveAxis(item, dt, speed, 'x', 'dx', 'vx', 'qx', 'qvx', item.hw, W);
+  moveAxis(item, dt, speed, 'y', 'dy', 'vy', 'qy', 'qvy', item.hh, H);
+}
+
+function render() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (puff) drawPuff();
+  if (!item || item.alpha <= 0) return;
+  // Squashing one way stretches it a little the other way. It never pokes past the screen edge.
+  const fit = (half, squash, stretch, pos, limit) =>
+    Math.min(half * item.scale * (1 - squash) * (1 + 0.5 * stretch), pos, limit - pos) / half;
+  const w = item.sprite.width * fit(item.hw, item.qx, item.qy, item.x, W);
+  const h = item.sprite.height * fit(item.hh, item.qy, item.qx, item.y, H);
+  ctx.globalAlpha = item.alpha;
+  ctx.drawImage(item.sprite, item.x * dpr - w / 2, item.y * dpr - h / 2, w, h);
+  ctx.globalAlpha = 1;
+}
+
+function frame(now) {
+  if (!running) return;
+  const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
+  lastTime = now;
+  update(dt);
+  render();
+  frameId = requestAnimationFrame(frame);
+}
+
+// Returns true when the touch landed on the item.
+function tapAt(x, y) {
+  if (!running || !item || item.phase === 'out') return false;
+  const reach = Math.max(item.hw, item.hh) * 1.2;
+  if (Math.hypot(x - item.x, y - item.y) > reach) return false;
+  item.phase = 'out';
+  item.t = 0;
+  item.fadeFrom = item.alpha;
+  makePuff(item);
+  playPop();
+  speak(item.def.say);
+  return true;
+}
+
+// ---------- Sound ----------
+let audio = null;
+
+function unlockAudio() {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state !== 'running') audio.resume().catch(() => {});
+  } catch (e) {}
+}
+
+function playPop() {
+  const volume = volumeOf('sfx');
+  if (!volume) return;
+  unlockAudio();
+  if (!audio) return;
+  const t = audio.currentTime;
+  const osc = audio.createOscillator();
+  const gain = audio.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(300, t);
+  osc.frequency.exponentialRampToValueAtTime(620, t + 0.07);
+  gain.gain.setValueAtTime(0, t);
+  gain.gain.linearRampToValueAtTime(0.4 * volume, t + 0.01);
+  gain.gain.exponentialRampToValueAtTime(0.0005, t + 0.2);
+  osc.connect(gain).connect(audio.destination);
+  osc.start(t);
+  osc.stop(t + 0.22);
+}
+
+function speak(text, volume = 0.6) {
+  if (!settings.voice || !('speechSynthesis' in window)) return;
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'en-US';
+  u.rate = 0.75;
+  u.volume = volume;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+}
+
+// ---------- Music ----------
+// A slow, original lullaby on a soft music box. It is written out below, rendered once
+// in the background, and then looped as one seamless piece.
+const BEAT = 0.75; // seconds
+const NOTES = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, c: 12 };
+const CHORDS = { C: [0, 4, 7], Dm: [2, 5, 9], Em: [4, 7, 11], F: [5, 9, 12], G: [7, 11, 14], Am: [9, 12, 16] };
+// One group per bar, one character per beat. A dot lets the last note ring.
+const PART_1 = ['C Em F C F C G C', 'E.G. D.E. C.DE G... A.G. E.DC D.ED C...'];
+const PART_2 = ['C F Am C F C G C', 'E.G. A.G. E.DC E... A.c. G.E. DED. C...'];
+const PART_3 = ['F C F C Dm C Dm G', 'A..G E.G. A..G E... D.E. G.E. D.CD G...'];
+const SONG = [PART_1, PART_2, PART_3, PART_2];
+
+let musicBuffer = null;
+let musicVolume = null; // follows the slider
+let musicNow = null;    // the playing loop, with its own fade
+let inGame = false;
+
+async function renderMusic() {
+  const rate = 22050, bars = SONG.length * 8, tail = 4;
+  const length = Math.round(bars * 4 * BEAT * rate);
+  const off = new OfflineAudioContext(1, length + tail * rate, rate);
+  const soften = off.createBiquadFilter();
+  soften.type = 'lowpass';
+  soften.frequency.value = 2200;
+  soften.connect(off.destination);
+
+  const note = (semitone, beat, loudness, ring) => {
+    const t = beat * BEAT, hz = 349.23 * 2 ** (semitone / 12); // C in the score sounds as F4
+    for (const [ratio, level, decay] of [[1, 1, ring], [2, 0.18, ring * 0.45]]) {
+      const osc = off.createOscillator(), gain = off.createGain();
+      osc.frequency.value = hz * ratio;
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(loudness * level, t + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + decay);
+      gain.gain.linearRampToValueAtTime(0, t + decay + 0.03);
+      osc.connect(gain).connect(soften);
+      osc.start(t);
+      osc.stop(t + decay + 0.05);
+    }
+  };
+
+  SONG.forEach(([chords, melody], part) => {
+    const tune = melody.split(' ');
+    chords.split(' ').forEach((name, bar) => {
+      const start = (part * 8 + bar) * 4;
+      const [root, third, fifth] = CHORDS[name].map((n) => n - 12);
+      note(root, start, 0.3, 3.2);
+      note(fifth, start + 1, 0.14, 1.8);
+      note(third + 12, start + 2, 0.12, 1.8);
+      note(fifth, start + 3, 0.12, 1.8);
+      [...tune[bar]].forEach((c, beat) => { if (c !== '.') note(NOTES[c], start + beat, 0.42, 2.6); });
+    });
+  });
+
+  // Fold the last notes' fading tail back onto the start, so the loop has no gap.
+  const raw = (await off.startRendering()).getChannelData(0);
+  const data = new Float32Array(raw.subarray(0, length));
+  for (let i = length; i < raw.length; i++) data[i - length] += raw[i];
+  let peak = 0;
+  for (const v of data) peak = Math.max(peak, Math.abs(v));
+  for (let i = 0; i < length; i++) data[i] *= 0.4 / peak;
+  musicBuffer = new AudioBuffer({ length, sampleRate: rate, numberOfChannels: 1 });
+  musicBuffer.copyToChannel(data, 0);
+  updateMusic();
+}
+
+// Plays during a game, and in settings so the slider can be heard.
+function updateMusic() {
+  if (!audio || !musicBuffer) return;
+  const now = audio.currentTime;
+  const volume = volumeOf('music');
+  if (!musicVolume) {
+    musicVolume = audio.createGain();
+    musicVolume.gain.value = volume;
+    musicVolume.connect(audio.destination);
+  }
+  if (volume) musicVolume.gain.setTargetAtTime(volume, now, 0.1);
+
+  const wanted = volume > 0 && (inGame || !$('#settings').classList.contains('hidden'));
+  if (wanted && !musicNow) {
+    const source = audio.createBufferSource(), fade = audio.createGain();
+    source.buffer = musicBuffer;
+    source.loop = true;
+    fade.gain.setValueAtTime(0, now);
+    fade.gain.setTargetAtTime(1, now, 0.6);
+    source.connect(fade).connect(musicVolume);
+    source.start();
+    musicNow = { source, fade };
+  } else if (!wanted && musicNow) {
+    musicNow.fade.gain.cancelScheduledValues(now);
+    musicNow.fade.gain.setTargetAtTime(0, now, 0.25);
+    musicNow.source.stop(now + 1.5);
+    musicNow = null;
+  }
+}
+
+// ---------- Screen wake lock ----------
+let wakeLock = null;
+async function keepAwake() {
+  try {
+    const lock = await navigator.wakeLock.request('screen');
+    if (running) wakeLock = lock; else lock.release();
+  } catch (e) {}
+}
+
+// ---------- Starting and leaving ----------
+let stopTimer = 0;
+
+function startGame(newMode) {
+  clearTimeout(stopTimer);
+  cancelAnimationFrame(frameId);
+  mode = newMode;
+  deck = [];
+  item = null;
+  puff = null;
+  lastSpot = null;
+  pause = 0.6;
+  running = true;
+  lastTime = performance.now();
+  frameId = requestAnimationFrame(frame);
+  $('#home').classList.add('hidden');
+
+  unlockAudio();
+  inGame = true;
+  updateMusic();
+  speak(' ', 0); // lets iPad allow the voice later, during play
+  keepAwake();
+  const root = document.documentElement;
+  if (root.requestFullscreen && !document.fullscreenElement) root.requestFullscreen().catch(() => {});
+}
+
+function goHome() {
+  inGame = false;
+  updateMusic();
+  $('#home').classList.remove('hidden');
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+  // Keep drifting until the home screen has faded in over the game.
+  stopTimer = setTimeout(() => { running = false; item = null; puff = null; render(); }, 550);
+}
+
+// ---------- Input ----------
+canvas.addEventListener('pointerdown', (e) => { e.preventDefault(); tapAt(e.clientX, e.clientY); });
+canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+// iPad can suspend sound after the app is left and reopened.
+window.addEventListener('pointerup', () => { if (running) unlockAudio(); });
+
+const leave = $('#leave');
+let holdTimer = 0;
+function cancelHold() { clearTimeout(holdTimer); leave.classList.remove('holding'); }
+leave.addEventListener('pointerdown', (e) => {
+  // The item can drift under this button. It still wins the tap.
+  if (tapAt(e.clientX, e.clientY)) return;
+  cancelHold();
+  leave.classList.add('holding');
+  holdTimer = setTimeout(() => { cancelHold(); goHome(); }, 1500);
+});
+['pointerup', 'pointercancel', 'pointerleave'].forEach((type) => leave.addEventListener(type, cancelHold));
+leave.addEventListener('click', (e) => { if (e.detail === 0) goHome(); }); // keyboard only
+
+document.querySelectorAll('.mode').forEach((b) => b.addEventListener('click', () => startGame(b.dataset.mode)));
+$('#gear').addEventListener('click', () => { $('#settings').classList.remove('hidden'); unlockAudio(); updateMusic(); });
+$('#done').addEventListener('click', () => { $('#settings').classList.add('hidden'); updateMusic(); });
+document.querySelectorAll('[data-volume]').forEach((row) => {
+  const name = row.dataset.volume, slider = row.querySelector('input');
+  const preview = () => { if (name === 'sfx') playPop(); };
+  slider.addEventListener('input', () => {
+    settings[name + 'On'] = true; // moving the slider also unmutes
+    changeSetting(name, Number(slider.value));
+    updateMusic();
+  });
+  slider.addEventListener('change', preview);
+  row.querySelector('.mute').addEventListener('click', () => {
+    if (!settings[name]) settings[name] = name === 'sfx' ? 70 : 40; // unmuting from zero needs a level
+    else settings[name + 'On'] = !settings[name + 'On'];
+    changeSetting(name, settings[name]);
+    updateMusic();
+    preview();
+  });
+});
+document.querySelectorAll('[data-speed]').forEach((b) => b.addEventListener('click', () => changeSetting('speed', b.dataset.speed)));
+document.querySelectorAll('[data-toggle]').forEach((b) => b.addEventListener('click', () => changeSetting(b.dataset.toggle, !settings[b.dataset.toggle])));
+
+['contextmenu', 'dblclick', 'gesturestart', 'selectstart', 'dragstart'].forEach((type) =>
+  document.addEventListener(type, (e) => e.preventDefault(), { passive: false }));
+
+// Runs before the screen repaints, so rotating the tablet never shows a stretched item.
+new ResizeObserver(() => {
+  if (canvas.clientWidth !== W || canvas.clientHeight !== H) resize();
+}).observe(canvas);
+document.addEventListener('visibilitychange', () => {
+  // Silence everything when the app is left or the screen turns off.
+  if (document.hidden) { cancelHold(); if (audio) audio.suspend().catch(() => {}); return; }
+  if (audio) unlockAudio();
+  if (running) keepAwake();
+});
+
+applySettings();
+resize();
+renderMusic().catch(() => {}); // the game still works without music
+</script>
+</body>
+</html>
