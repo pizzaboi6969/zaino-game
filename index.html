@@ -327,6 +327,8 @@ const BOUNCE_SOFTNESS = 8;   // lower = sinks deeper into the edge
 const BOUNCE_KICK = 1.6;     // how much faster it leaves the edge than it arrived
 const SETTLE_TIME = 0.7;     // seconds to ease back to normal speed
 const WOBBLE_SPRING = 158, WOBBLE_DAMPING = 6;
+const TAP_CHOICES = [1, 1, 2, 3]; // taps needed, picked at random: half pop on the first tap
+const TAP_GAP = 0.12; // two fingers landing together count as one tap
 
 let item = null;
 let puff = null; // the soft pop effect
@@ -341,6 +343,8 @@ const ease = (t) => t * t * (3 - 2 * t);
 
 function spawn() {
   const it = { def: nextFromDeck(), tone: Math.floor(Math.random() * 4), phase: 'in', t: 0, alpha: 0, scale: 1 };
+  it.tapsLeft = TAP_CHOICES[Math.floor(Math.random() * TAP_CHOICES.length)];
+  it.tapWait = 0;
   makeSprite(it);
   // Try a few spots and keep the one farthest from the last item.
   let best = -1;
@@ -360,6 +364,11 @@ function spawn() {
   item = it;
 }
 
+function wobble(it, dt, q, qv) {
+  it[qv] -= (WOBBLE_SPRING * it[q] + WOBBLE_DAMPING * it[qv]) * dt;
+  it[q] += it[qv] * dt;
+}
+
 // One axis of a rubber-ball bounce: sink into the edge, spring back out, then wobble.
 function moveAxis(it, dt, speed, p, d, v, q, qv, half, limit) {
   const low = half - it[p], high = it[p] - (limit - half);
@@ -373,8 +382,7 @@ function moveAxis(it, dt, speed, p, d, v, q, qv, half, limit) {
     it[qv] = -it[v] * away * speed / half;
   } else {
     it[v] += (it[d] - it[v]) * (1 - Math.exp(-dt / SETTLE_TIME));
-    it[qv] -= (WOBBLE_SPRING * it[q] + WOBBLE_DAMPING * it[qv]) * dt;
-    it[q] += it[qv] * dt;
+    wobble(it, dt, q, qv);
   }
   it[p] = clamp(it[p] + it[v] * speed * dt, half * 0.7, limit - half * 0.7);
 }
@@ -427,6 +435,7 @@ function update(dt) {
     return;
   }
   item.t += dt;
+  item.tapWait -= dt;
   if (item.phase === 'in') {
     item.alpha = ease(Math.min(1, item.t / FADE_IN));
     if (item.t >= FADE_IN) item.phase = 'live';
@@ -443,7 +452,11 @@ function update(dt) {
   }
 
   const speed = SPEEDS[settings.speed] * Math.max(W, H);
-  if (!speed) return;
+  if (!speed) {
+    wobble(item, dt, 'qx', 'qvx');
+    wobble(item, dt, 'qy', 'qvy');
+    return;
+  }
   moveAxis(item, dt, speed, 'x', 'dx', 'vx', 'qx', 'qvx', item.hw, W);
   moveAxis(item, dt, speed, 'y', 'dy', 'vy', 'qy', 'qvy', item.hh, H);
 }
@@ -477,6 +490,15 @@ function tapAt(x, y) {
   if (!running || !item || item.phase === 'out') return false;
   const reach = Math.max(item.hw, item.hh) * 1.2;
   if (Math.hypot(x - item.x, y - item.y) > reach) return false;
+  if (item.tapWait > 0) return true;
+  item.tapWait = TAP_GAP;
+  if (--item.tapsLeft > 0) {
+    // Not yet: a gentle jelly wobble and a softer, lower sound.
+    item.qvx = 1.5;
+    item.qvy = -1.5;
+    playPop(true);
+    return true;
+  }
   item.phase = 'out';
   item.t = 0;
   item.fadeFrom = item.alpha;
@@ -496,8 +518,9 @@ function unlockAudio() {
   } catch (e) {}
 }
 
-function playPop() {
-  const volume = volumeOf('sfx');
+function playPop(soft = false) {
+  const volume = volumeOf('sfx') * (soft ? 0.55 : 1);
+  const pitch = soft ? 0.7 : 1;
   if (!volume) return;
   unlockAudio();
   if (!audio) return;
@@ -505,8 +528,8 @@ function playPop() {
   const osc = audio.createOscillator();
   const gain = audio.createGain();
   osc.type = 'sine';
-  osc.frequency.setValueAtTime(300, t);
-  osc.frequency.exponentialRampToValueAtTime(620, t + 0.07);
+  osc.frequency.setValueAtTime(300 * pitch, t);
+  osc.frequency.exponentialRampToValueAtTime(620 * pitch, t + 0.07);
   gain.gain.setValueAtTime(0, t);
   gain.gain.linearRampToValueAtTime(0.4 * volume, t + 0.01);
   gain.gain.exponentialRampToValueAtTime(0.0005, t + 0.2);
