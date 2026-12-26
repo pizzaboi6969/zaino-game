@@ -44,12 +44,12 @@
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 
   #leave {
-    position: absolute; width: 56px; height: 56px; opacity: .45;
+    position: absolute; width: 64.4px; height: 64.4px; opacity: .45;
     top: calc(12px + env(safe-area-inset-top)); left: calc(12px + env(safe-area-inset-left));
   }
   #leave svg { width: 100%; height: 100%; display: block; pointer-events: none; }
   #leave .ring { stroke-dasharray: 100; stroke-dashoffset: 100; transition: stroke-dashoffset .3s ease; }
-  #leave.holding .ring { stroke-dashoffset: 0; transition: stroke-dashoffset 1.5s linear; }
+  #leave.holding .ring { stroke-dashoffset: 0; transition: stroke-dashoffset 1s linear; }
 
   #home {
     position: absolute; inset: 0; background: var(--bg);
@@ -747,7 +747,7 @@ leave.addEventListener('pointerdown', (e) => {
   if (tapAt(e.clientX, e.clientY)) return;
   cancelHold();
   leave.classList.add('holding');
-  holdTimer = setTimeout(() => { cancelHold(); goHome(); }, 1500);
+  holdTimer = setTimeout(() => { cancelHold(); goHome(); }, 1000);
 });
 ['pointerup', 'pointercancel', 'pointerleave'].forEach((type) => leave.addEventListener(type, cancelHold));
 leave.addEventListener('click', (e) => { if (e.detail === 0) goHome(); }); // keyboard only
